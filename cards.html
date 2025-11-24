@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<htm l lang="en">
+<head>
+    <meta charset="UTF-m-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ticker Tape Calculator</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', '"Liberation Mono"', '"Courier New"', 'monospace'],
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        /* Custom styles for disabled buttons */
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        /* Custom focus style for accessibility */
+        input:focus-visible, button:focus-visible {
+            outline: 3px solid #3b82f6;
+            outline-offset: 2px;
+        }
+        /* Simple fade-in animation for new list items */
+        @keyframes fade-in {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fade-in 0.3s ease-out;
+        }
+        /* Styles for the confirmation modal */
+        .modal-overlay {
+            transition: opacity 0.2s ease-in-out;
+        }
+        .modal-content {
+            transition: all 0.2s ease-in-out;
+            transform: scale(0.95);
+            opacity: 0;
+        }
+        .modal-overlay:not(.hidden) .modal-content {
+            transform: scale(1);
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans flex items-center justify-center min-h-screen p-4">
+
+    <!-- Calculator Card -->
+    <div class="bg-white p-6 md:p-8 rounded-2xl shadow-xl w-full max-w-md">
+        <h1 class="text-3xl font-bold text-gray-800 text-center mb-2">Tape Calculator</h1>
+        
+        <!-- Total Display -->
+        <div class="mb-2 text-right bg-gray-50 p-4 rounded-lg border border-gray-200">
+            <span class="text-sm font-medium text-gray-500 block">TOTAL</span>
+            <div id="total-display" class="text-5xl font-extrabold text-gray-900 tracking-tight">$0.00</div>
+        </div>
+
+        <!-- Copy Button -->
+        <div class="mb-4">
+            <button id="copy-total-button" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-semibold p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-colors">
+                Copy Total & Reset
+            </button>
+            <p class="text-xs text-gray-500 text-center mt-1">Shortcut: Ctrl/Cmd+Shift+C</p>
+        </div>
+
+        <!-- Input and Add Button -->
+        <div class="flex space-x-2 mb-4">
+            <!-- Removed placeholder text -->
+            <input type="text" id="number-input" class="flex-grow border border-gray-300 p-3 rounded-lg text-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition">
+            <button id="add-button" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors px-5">
+                Add
+            </button>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex space-x-2 mb-4">
+            <button id="undo-button" class="flex-grow bg-yellow-500 hover:bg-yellow-600 text-white font-semibold p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:ring-offset-2 transition-colors">
+                Undo
+            </button>
+            <button id="reset-button" class="flex-grow bg-red-600 hover:bg-red-700 text-white font-semibold p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 transition-colors">
+                Reset
+            </button>
+        </div>
+
+        <!-- Ticker Tape -->
+        <div id="tape-list-container" class="h-64 overflow-y-auto border border-gray-200 bg-gray-50 rounded-lg p-4">
+            <ul id="tape-list-ul" class="list-none p-0 m-0 divide-y divide-gray-200">
+                <!-- Entries will be added here by JavaScript -->
+                <li id="tape-placeholder" class="py-2 text-gray-400 text-center italic">No entries yet</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Reset Confirmation Modal -->
+    <div id="reset-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 modal-overlay hidden z-50">
+        <div class="modal-content bg-white p-6 rounded-2xl shadow-xl w-full max-w-sm">
+            <h2 class="text-2xl font-bold text-gray-800 mb-3">Reset Calculator?</h2>
+            <p class="text-gray-600 mb-6">Are you sure you want to clear all entries and reset the total to $0.00?</p>
+            <div class="flex justify-end space-x-3">
+                <button id="cancel-reset-button" class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-2 px-5 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-2 transition-colors">
+                    Cancel
+                </button>
+                <button id="confirm-reset-button" class="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-5 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 transition-colors">
+                    Confirm Reset
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- STATE ---
+            let total = 0.0;
+            let history = []; // Stores the actual number values
+
+            // --- DOM ELEMENTS ---
+            const totalDisplay = document.getElementById('total-display');
+            const numberInput = document.getElementById('number-input');
+            const addButton = document.getElementById('add-button');
+            const undoButton = document.getElementById('undo-button');
+            const resetButton = document.getElementById('reset-button');
+            const copyTotalButton = document.getElementById('copy-total-button'); 
+            const tapeList = document.getElementById('tape-list-ul');
+            const tapePlaceholder = document.getElementById('tape-placeholder');
+
+            // Modal DOM Elements
+            const resetModal = document.getElementById('reset-modal');
+            const cancelResetButton = document.getElementById('cancel-reset-button');
+            const confirmResetButton = document.getElementById('confirm-reset-button');
+
+            // --- HELPER FUNCTIONS ---
+
+            /**
+             * Formats a number as USD currency.
+             * @param {number} value - The number to format.
+             * @returns {string} - Formatted currency string.
+             */
+            const formatCurrency = (value) => {
+                // Handle negative zero for display
+                if (value === 0 && 1 / value === -Infinity) {
+                    return '$0.00';
+                }
+                return new Intl.NumberFormat('en-US', {
+                    style: 'currency',
+                    currency: 'USD'
+                }).format(value);
+            };
+
+            /**
+             * Cleans the input string, removing '$' and converting to a float.
+             * @param {string} input - The raw input string.
+             * @returns {number} - The cleaned number, or NaN if invalid.
+             */
+            const cleanInput = (input) => {
+                const cleaned = input.replace(/[\$,]/g, '').trim(); // Remove $ and commas
+                return parseFloat(cleaned);
+            };
+
+            /**
+             * Updates the enabled/disabled state of buttons.
+             */
+            const updateButtonStates = () => {
+                const hasHistory = history.length > 0;
+                const isTotalZero = total === 0;
+
+                undoButton.disabled = !hasHistory;
+                resetButton.disabled = !hasHistory && isTotalZero;
+                copyTotalButton.disabled = isTotalZero; // Disable if total is 0
+                
+                tapePlaceholder.style.display = hasHistory ? 'none' : 'block';
+            };
+
+            // --- MODAL FUNCTIONS ---
+            
+            /**
+             * Shows the reset confirmation modal.
+             */
+            const showResetModal = () => {
+                if (resetButton.disabled) return; // Don't show if reset is disabled
+                resetModal.classList.remove('hidden');
+                // Focus the 'Confirm' button for accessibility
+                confirmResetButton.focus();
+            };
+
+            /**
+             * Hides the reset confirmation modal.
+             */
+            const hideResetModal = () => {
+                resetModal.classList.add('hidden');
+                numberInput.focus(); // Return focus to the input
+            };
+
+
+            // --- CORE LOGIC FUNCTIONS ---
+
+            /**
+             * Adds the current input value to the total and history.
+             */
+            const addEntry = () => {
+                const value = cleanInput(numberInput.value);
+
+                if (!isNaN(value) && value !== 0) {
+                    // Update state
+                    history.push(value);
+                    total += value;
+
+                    // Update DOM
+                    totalDisplay.textContent = formatCurrency(total);
+                    
+                    // Create and add new list item to the top
+                    const li = document.createElement('li');
+                    li.className = 'py-2 text-gray-700 text-right font-mono text-lg animate-fade-in';
+                    li.textContent = formatCurrency(value);
+                    tapeList.prepend(li); // Adds to the top
+
+                    // Scroll tape to top
+                    document.getElementById('tape-list-container').scrollTop = 0;
+                }
+
+                // Always clear input and update buttons
+                numberInput.value = '';
+                numberInput.focus();
+                updateButtonStates();
+            };
+
+            /**
+             * Removes the last entry from the total and history.
+             */
+            const undoEntry = () => {
+                if (undoButton.disabled) return; // Don't undo if disabled
+
+                if (history.length > 0) {
+                    // Update state
+                    const lastValue = history.pop();
+                    total -= lastValue;
+
+                    // Update DOM
+                    totalDisplay.textContent = formatCurrency(total);
+                    
+                    // Remove the top list item
+                    if (tapeList.firstChild && tapeList.firstChild !== tapePlaceholder) {
+                        tapeList.removeChild(tapeList.firstChild);
+                    }
+                }
+                numberInput.focus();
+                updateButtonStates();
+            };
+
+            /**
+             * Resets the calculator to its initial state.
+             */
+            const resetCalculator = () => {
+                // Update state
+                total = 0.0;
+                history = [];
+
+                // Update DOM
+                totalDisplay.textContent = formatCurrency(total);
+                tapeList.innerHTML = ''; // Clear all list items
+                tapeList.appendChild(tapePlaceholder); // Add placeholder back
+
+                // Restore Copy button text and style
+                copyTotalButton.textContent = 'Copy Total & Reset';
+                copyTotalButton.classList.remove('bg-green-600', 'hover:bg-green-700');
+                copyTotalButton.classList.add('bg-gray-600', 'hover:bg-gray-700');
+
+                numberInput.value = '';
+                hideResetModal(); // Hides modal and focuses input
+                updateButtonStates();
+            };
+
+            /**
+             * Copies the current total (as a number) to the clipboard
+             * AND RESETS THE CALCULATOR.
+             */
+            const copyTotalToClipboard = () => {
+                if (copyTotalButton.disabled) return; // Don't copy if disabled
+
+                const valueToCopy = total.toFixed(2);
+                
+                // Use a temporary textarea to perform the copy command
+                const tempInput = document.createElement('textarea');
+                tempInput.style.position = 'absolute';
+                tempInput.style.left = '-9999px';
+                tempInput.value = valueToCopy;
+                
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                
+                try {
+                    document.execCommand('copy');
+                    
+                    // Visual Feedback
+                    copyTotalButton.textContent = 'Copied!';
+                    copyTotalButton.classList.add('bg-green-600', 'hover:bg-green-700');
+                    copyTotalButton.classList.remove('bg-gray-600', 'hover:bg-gray-700');
+                    
+                    // Clean up temp input
+                    document.body.removeChild(tempInput);
+
+                    // Reset after a short delay to show feedback
+                    setTimeout(() => {
+                        resetCalculator();
+                    }, 300); // 300ms feedback
+
+                } catch (err) {
+                    console.error('Failed to copy total to clipboard: ', err);
+                    document.body.removeChild(tempInput); // Clean up on error
+                    numberInput.focus(); // Re-focus input on error
+                }
+            };
+
+            // --- EVENT LISTENERS ---
+
+            // Add button click
+            addButton.addEventListener('click', addEntry);
+
+            // Copy button click
+            copyTotalButton.addEventListener('click', copyTotalToClipboard);
+
+            // Enter key press in the input field
+            numberInput.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter') {
+                    event.preventDefault(); // Stop form submission (if any)
+                    addEntry();
+                }
+            });
+
+            // Undo button click
+            undoButton.addEventListener('click', undoEntry);
+
+            // Reset button click - now shows modal
+            resetButton.addEventListener('click', showResetModal);
+
+            // Modal button listeners
+            confirmResetButton.addEventListener('click', resetCalculator);
+Main:
+            cancelResetButton.addEventListener('click', hideResetModal);
+            // Click outside the modal content to cancel
+            resetModal.addEventListener('click', (event) => {
+                if (event.target === resetModal) {
+                    hideResetModal();
+                }
+            });
+
+            // Global Keyboard Shortcuts
+            document.addEventListener('keydown', (event) => {
+                // Check if modal is active, if so, only allow 'Escape'
+                if (!resetModal.classList.contains('hidden')) {
+                    if (event.key === 'Escape') {
+                        hideResetModal();
+                    }
+                    return; // Don't process other shortcuts when modal is open
+                }
+
+                const isCtrlOrMeta = event.ctrlKey || event.metaKey;
+
+                // Ctrl/Cmd+Shift+C for Copy Total (works globally)
+                if (isCtrlOrMeta && event.shiftKey && (event.key === 'c' || event.key === 'C')) {
+                    event.preventDefault();
+                    copyTotalToClipboard();
+                }
+
+                // Ctrl/Cmd+Z for Undo
+                if (isCtrlOrMeta && (event.key === 'z' || event.key === 'Z')) {
+                    event.preventDefault();
+                    undoEntry();
+                }
+
+                // Ctrl/Cmd+R for Reset
+                if (isCtrlOrMeta && (event.key === 'r' || event.key === 'R')) {
+                    event.preventDefault();
+                    showResetModal();
+                }
+            });
+
+            // Global click listener to re-focus input
+            document.addEventListener('click', (event) => {
+                // If the click is not on an interactive element, focus the input
+                const clickedElement = event.target;
+                if (!clickedElement.closest('button, input, [role="dialog"]')) {
+                    numberInput.focus();
+                }
+            });
+
+
+            // --- INITIALIZATION ---
+            numberInput.focus();
+            updateButtonStates();
+        });
+    </script>
+</body>
